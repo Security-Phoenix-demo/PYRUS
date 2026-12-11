@@ -529,7 +529,7 @@ def run_autogroup(client_id: str,
                             create_environment(environment, headers)
                         else:
                             print(f"   └─ Updating environment: {env_name}")
-                            update_environment(environment, existing_env, headers)
+                            update_environment(environment, existing_env, headers, sync_teams=False)
                     
                     # Step 3: Create services and rules
                     print(f"\n   🔧 Creating services and rules...")
@@ -544,7 +544,8 @@ def run_autogroup(client_id: str,
                         access_token2=headers['Authorization'].replace('Bearer ', ''),
                         track_operation_callback=None,
                         quick_check_interval=10,
-                        silent_mode=False
+                        silent_mode=False,
+                        sync_teams=False
                     )
                     
                     implementation_stats['environments_created'] = len(environments)
