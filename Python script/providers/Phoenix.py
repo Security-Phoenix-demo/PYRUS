@@ -677,6 +677,13 @@ def save_comprehensive_cache_debug(env_name, env_id, env_services_cache, applica
         print(f"⚠️  Failed to save comprehensive cache debug: {e}")
 
 from providers.Utils import group_repos_by_subdomain, calculate_criticality, extract_user_name_from_email, validate_user_role
+# Environment/service team (pteam tag) reassignment lives in providers/phoenix_team_sync.py
+from providers.phoenix_team_sync import (
+    find_service_by_id,
+    missing_service_teams,
+    remove_stale_service_teams,
+    sync_environment_teams,
+)
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -1707,12 +1714,16 @@ def create_environment(environment, headers2):
         return False
 
 
-def update_environment(environment, existing_environment, headers2):
+def update_environment(environment, existing_environment, headers2, sync_teams=True):
     global headers
     if not headers:
         headers = headers2
     payload = {}
     has_errors = False
+
+    # Reassign team (pteam) tags so they match the desired teams
+    if sync_teams and sync_environment_teams(environment, existing_environment, headers):
+        has_errors = True
 
     bu_list = _parse_bu_list(environment.get('BU'))
     if bu_list:
@@ -1815,7 +1826,7 @@ def update_environment(environment, existing_environment, headers2):
 
 
 # Function to add services and process rules for the environment
-def add_environment_services(repos, subdomains, environments, application_environments, phoenix_components, subdomain_owners, teams, access_token2, track_operation_callback=None, quick_check_interval=10, silent_mode=False, verification_strategy=None):
+def add_environment_services(repos, subdomains, environments, application_environments, phoenix_components, subdomain_owners, teams, access_token2, track_operation_callback=None, quick_check_interval=10, silent_mode=False, verification_strategy=None, sync_teams=True):
     global access_token
     if not access_token:
         access_token = access_token2
@@ -2147,7 +2158,8 @@ def add_environment_services(repos, subdomains, environments, application_enviro
                 
                 # OPTIMIZATION: Only update service and rules if we have a valid service_id
                 if service_id and exists:
-                    update_service(service, service_id, headers)
+                    existing_service = find_service_by_id(env_services_cache, service_id)
+                    update_service(service, service_id, headers, existing_service=existing_service, sync_teams=sync_teams)
                     if track_operation_callback:
                         track_operation_callback('services', 'update_service', f"{service_name} ({env_name})", True)
                     
@@ -8625,11 +8637,14 @@ def add_service(applicationSelectorName, env_id, service, tier, teams, headers2)
         return False, None
 
 
-def update_service(service, existing_service_id, headers2):
+def update_service(service, existing_service_id, headers2, existing_service=None, sync_teams=True):
     global headers
     if not headers:
         headers = headers2
     payload = {}
+
+    # Reassign team (pteam) tags so they match the desired teams
+    desired = remove_stale_service_teams(service, existing_service_id, headers, existing_service, sync_teams)
     
     # Handle ticketing configuration first
     if service.get('Ticketing'):
@@ -8716,8 +8731,12 @@ def update_service(service, existing_service_id, headers2):
                 elif 'value' in tag:
                     tags_to_add.append({"value": tag['value']})
     
+    # Add desired teams that the service does not have yet
+    tags_to_add.extend(missing_service_teams(desired, existing_service, tags_to_add))
+    
     # Update tags if any were found
     if tags_to_add:
+        response = None
         try:
             tags_payload = {"tags": tags_to_add}
             api_url = construct_api_url(f"/v1/components/{existing_service_id}")
@@ -8726,6 +8745,13 @@ def update_service(service, existing_service_id, headers2):
             print(f" + Updated {len(tags_to_add)} tag(s) for service: {service['Service']}")
         except Exception as e:
             print(f" ! Error updating tags: {e}")
+            if any(t.get('key') == 'pteam' for t in tags_to_add):
+                log_error(
+                    'Service Team Tags Update',
+                    service['Service'],
+                    'N/A',
+                    f"pteam tag update failed: {e}"
+                )
             if hasattr(response, 'content'):
                 print(f"   └─ {response.content.decode()}")
     
