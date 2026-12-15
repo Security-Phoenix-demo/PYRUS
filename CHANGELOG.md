@@ -1,5 +1,84 @@
 # Phoenix Security Configuration System - Changelog
 
+## [4.12.0] - 11 December 2026
+
+### 🚀 **Environment & Service Team Reassignment** ⚡ **BEHAVIOUR CHANGE**
+
+#### **NEW: Environments and services move between teams**
+
+- **NEW**: Changing `TeamName` on an existing environment or service now removes the old `pteam` tag and
+  adds the new one, the same way applications and components already behave.
+- **NEW**: A service uses its own `TeamName`, or the environment's when it has none. `pteam:` values in a
+  service's `Tag_label` / `Tags_label` are kept as extra teams.
+- **NEW**: `providers/phoenix_team_sync.py` holds the logic; `Phoenix.py` only calls it.
+- Failures are logged to `errors.log` as `Environment Team Tags Update` / `Service Team Tags Update`, the run
+  continues, and the next run converges.
+
+### ⚠️ **Behaviour Changes (read before upgrading)**
+
+- A team added to an environment or service only in the Phoenix UI is removed on the next `--action_cloud`
+  run unless the YAML names it.
+- An environment or service with no `TeamName` (or a blank one) loses its `pteam` tags. Environment
+  `Tag_label` / `Tags_label` are not read, so environment teams come only from `TeamName`.
+- When the same environment appears in several config files of one run, the last file's `TeamName` wins, and
+  a later file that lists it without `TeamName` removes its team.
+- `--action_autogroup` never adds or removes teams.
+
+### 📚 **Documentation**
+
+- **docs/features/env-service-team-reassignment/README.md**: where to set teams, inputs/outputs, gotchas.
+- **CHANGELOG.md**: this entry.
+
+### 🎉 **Migration**
+
+Before upgrading, make sure every environment, and every service that needs its own team, has the right
+`TeamName` in YAML, and add any team that was only set in the Phoenix UI. To keep the previous behaviour,
+stay on 4.11.0.
+
+## [4.11.0] - 24 September 2026
+
+### 🚀 **Catch-up Release: Rule Exclusions, Business Units & User Creation Switch** ⚡ **CONSOLIDATED**
+
+Records the PYRUS changes merged since 4.9.2 that were not added to this changelog at the time.
+
+#### **NEW: Rule Exclusions (`_NOT` fields)**
+
+- **NEW**: In `MultiConditionRules`, a `<field>_NOT` key adds "but not" logic through `negateFilter`:
+  `SearchName_NOT`, `RepositoryName_NOT`, `Tags_rule_NOT` / `Tag_rule_NOT` / `Tags_NOT` / `Tag_NOT`,
+  `ProviderAccountId_NOT` / `AccountId_NOT`, `ProviderAccountName_NOT`, `ResourceGroup_NOT`, `AssetType_NOT`,
+  `Cidr_NOT`, `Cidrs_NOT`, `Hostnames_NOT`, `OsNames_NOT`, `Netbios_NOT`, `Fqdn_NOT`.
+- **NEW**: The rule name lists the excluded values (`... EXCLUDING ...`), truncated to 255 characters.
+
+#### **NEW: Business Units (`BU`)**
+
+- **NEW**: `BU` on applications and environments is sent as `businessUnits`. Accepts a string, a
+  comma-separated string or a list.
+
+#### **NEW: Automatic User Creation Switch**
+
+- **NEW**: `--auto_create_users true|false`, `auto_create_users` in config.ini, or `AutoCreateUsers:` in the
+  YAML. The CLI wins over config.ini, which wins over the YAML. Default stays `true`.
+- **NEW**: When `false`, PYRUS creates no users from team members, `Responsable` or owner fallbacks.
+
+#### **CHANGED: Account IDs and Service Teams**
+
+- **CHANGED**: `ProviderAccountId` and `AccountId` accept a string or a list.
+- **CHANGED**: Services can be created with more than one team.
+
+### 🔒 **Security**
+
+- Dependency floors raised: **requests** >= 2.34.2 (CVE-2026-25645), **GitPython** >= 3.1.60,
+  **pyyaml** >= 6.0.3, **urllib3** >= 2.7.0, **idna** >= 3.19.
+
+### 📚 **Documentation**
+
+- **YAML_QUICK_REFERENCE.md**: `AutoCreateUsers`.
+- **CHANGELOG.md**: this entry.
+
+### 🎉 **Migration**
+
+No migration needed: all changes are opt-in.
+
 ## [4.9.2] - 22 January 2026
 
 ### 🚀 **Enhanced Execution Report, Verbose Logging & Comprehensive Operation Tracking** ⚡ **VISIBILITY IMPROVEMENT**
